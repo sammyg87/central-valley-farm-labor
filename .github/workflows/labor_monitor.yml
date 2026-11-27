@@ -1,0 +1,29 @@
+name: farm-labor-monitor
+
+on:
+  schedule:
+    - cron: "17 16 12 * *"   # 12th of every month, ~8:17am Pacific. Publishes only when BLS has a new quarter.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install anthropic pandas requests
+      - run: python farm_labor_agent.py
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - name: Commit the new report
+        run: |
+          git config user.name "farm-labor-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add reports LATEST_REPORT.md
+          git commit -m "Farm labor monitor $(date +%F)" || echo "no changes"
+          git push
