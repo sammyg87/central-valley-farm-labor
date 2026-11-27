@@ -214,7 +214,7 @@ TOOL_DEFS = [
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_contractor_share", "description": "Share of jobs held by farm labor contractors vs crop production + "
      "support activities, by quarter.", "input_schema": {"type": "object", "properties": {}}},
-    {"type": "web_search_20250305", "name": "web_search", "max_uses": 5,
+    {"type": "web_search_20250305", "name": "web_search", "max_uses": 8,
      "allowed_domains": ["dol.gov", "flag.dol.gov", "federalregister.gov", "dir.ca.gov", "gov.ca.gov", "labor.ca.gov",
                          "leginfo.legislature.ca.gov", "cdfa.ca.gov", "edd.ca.gov", "uscourts.gov", "crsreports.congress.gov",
                          "cfbf.com", "dtnpf.com", "agri-pulse.com", "thepacker.com", "farmprogress.com", "wga.com",
@@ -226,7 +226,7 @@ Kern, Kings, Madera counties), latest BLS QCEW quarter: {period}. Readers: finan
 farms and packers who budget labor.
 
 Investigate with the data tools first (overview, trends, counties, seasonality, contractor share). Then use web
-search (max 3 searches) for CURRENT labor policy affecting California agriculture: H-2A Adverse Effect Wage Rate
+search (up to 6 searches; check flag.dol.gov announcements for the latest H-2A notices and deadlines) for CURRENT labor policy affecting California agriculture: H-2A Adverse Effect Wage Rate
 status, California minimum wage, and agricultural overtime rules. Be neutral and factual; no opinions on policy.
 
 Write the brief in Markdown, under 450 words, with exactly these sections:
@@ -240,6 +240,8 @@ Write the brief in Markdown, under 450 words, with exactly these sections:
                          courts). For each item give the date and a Markdown link to the source. Include any
                          upcoming deadlines. If sources conflict or a figure can't be confirmed, say so.)
 
+Note: average weekly wage reflects hours worked and workforce mix, not just pay rates, so say so when growth looks
+unusually high or low; for the budget assumption, also note any known 2027 wage floors from Policy watch.
 Rules: in every section except Policy watch, use ONLY numbers from the tools; never compute new ones. BLS data
 lags ~5 months; say which quarter. Note that QCEW covers workers on payroll (UI-covered), not all farmworkers.
 Reply with only the brief."""
