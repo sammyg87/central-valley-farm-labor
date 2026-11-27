@@ -146,15 +146,18 @@ def seasonality(df: pd.DataFrame) -> pd.DataFrame:
     return summary.rename(columns={"max": "peak_employment", "min": "low_employment"}), m
 
 
-def contractor_share(reg: pd.DataFrame) -> pd.DataFrame:
-    """Labor contractor jobs as a share of (crop production + support activities) jobs."""
-    p = reg.pivot_table(index=["year", "qtr", "period"], columns="industry", values="avg_emp").reset_index()
+def contractor_share(df: pd.DataFrame) -> pd.DataFrame:
+    """Labor contractor jobs as a share of (crop production + support activities) jobs.
+    Uses only counties where all three industries are disclosed that quarter, so coverage matches."""
     flc, crop, sup = "Farm labor contractors & crew leaders", "Crop production", "Support activities for crop production"
-    if flc in p and crop in p and sup in p:
-        p["contractor_share_pct"] = (p[flc] / (p[crop] + p[sup]) * 100).round(1)
-    elif sup in p and crop in p:
-        p["contractor_share_pct"] = None
-    return p[["period", "contractor_share_pct"]].dropna().sort_values("period") if "contractor_share_pct" in p else pd.DataFrame()
+    d = df[~df.suppressed & df.industry.isin([flc, crop, sup])]
+    p = d.pivot_table(index=["year", "qtr", "period", "county"], columns="industry", values="avg_emp").dropna().reset_index()
+    if p.empty or not {flc, crop, sup} <= set(p.columns):
+        return pd.DataFrame()
+    g = p.groupby(["year", "qtr", "period"]).agg(flc=(flc, "sum"), crop=(crop, "sum"), sup=(sup, "sum"),
+                                                 counties_included=("county", "nunique")).reset_index()
+    g["contractor_share_pct"] = (g.flc / (g.crop + g.sup) * 100).round(1)
+    return g.sort_values(["year", "qtr"])[["period", "contractor_share_pct", "counties_included"]]
 
 
 def budget_range(reg: pd.DataFrame) -> dict:
@@ -189,7 +192,8 @@ class Tools:
         if industry:
             t = t[t.industry.str.contains(industry, case=False)]
         return {"latest_quarter": self.period, "rows": t.to_dict("records"),
-                "note": "Rows marked suppressed are withheld by BLS for confidentiality."}
+                "note": "Rows marked suppressed are withheld by BLS for confidentiality. Five-county totals only "
+                "include disclosed counties, so compare industries' job LEVELS only when county coverage matches."}
 
     def season(self):
         return {"summary": self.seas.to_dict("records"), "monthly": self.seas_monthly.to_dict("records")}
@@ -210,7 +214,11 @@ TOOL_DEFS = [
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_contractor_share", "description": "Share of jobs held by farm labor contractors vs crop production + "
      "support activities, by quarter.", "input_schema": {"type": "object", "properties": {}}},
-    {"type": "web_search_20250305", "name": "web_search", "max_uses": 5},
+    {"type": "web_search_20250305", "name": "web_search", "max_uses": 5,
+     "allowed_domains": ["dol.gov", "flag.dol.gov", "federalregister.gov", "dir.ca.gov", "gov.ca.gov", "labor.ca.gov",
+                         "leginfo.legislature.ca.gov", "cdfa.ca.gov", "edd.ca.gov", "uscourts.gov", "crsreports.congress.gov",
+                         "cfbf.com", "dtnpf.com", "agri-pulse.com", "thepacker.com", "farmprogress.com", "wga.com",
+                         "calmatters.org", "abc30.com", "nationalaglawcenter.org"]},
 ]
 
 PROMPT = """You are an FP&A analyst writing the quarterly Central Valley Farm Labor Monitor (Fresno, Tulare,
@@ -228,7 +236,9 @@ Write the brief in Markdown, under 450 words, with exactly these sections:
 ## Labor contractors    (share trend and what it means for cost structure)
 ## Budget assumption    (recommend a wage-inflation range for next year's labor budget using ONLY the computed
                          budget_wage_range numbers; explain the choice in 2-3 sentences)
-## Policy watch         (from web search; cite each source by name in the text)
+## Policy watch         (from web search. Prefer official sources (DOL, Federal Register, CA DIR, Governor,
+                         courts). For each item give the date and a Markdown link to the source. Include any
+                         upcoming deadlines. If sources conflict or a figure can't be confirmed, say so.)
 
 Rules: in every section except Policy watch, use ONLY numbers from the tools; never compute new ones. BLS data
 lags ~5 months; say which quarter. Note that QCEW covers workers on payroll (UI-covered), not all farmworkers.
@@ -329,7 +339,7 @@ def main():
     reg = region_by_quarter(df)
     ctab = county_table(df, y, q)
     seas, seas_m = seasonality(df)
-    share = contractor_share(reg)
+    share = contractor_share(df)
     budget = budget_range(reg)
     tools = Tools(period, reg, ctab, seas, seas_m, share, budget)
 
@@ -348,9 +358,9 @@ def main():
              "Census of Employment and Wages (private sector, UI-covered jobs). BLS data lags about 5 months. "
              "Policy section sourced from the web. Written by an AI agent; every data figure is checked._",
              "", brief, warn, "## Five-county totals", "",
-             "| Industry | Avg jobs | Jobs vs LY | Avg weekly wage | Wage vs LY |", "|---|---:|---:|---:|---:|"]
+             "| Industry | Counties reported | Avg jobs | Jobs vs LY | Avg weekly wage | Wage vs LY |", "|---|---:|---:|---:|---:|---:|"]
     for r in latest.to_dict("records"):
-        lines.append(f"| {r['industry']} | {f_int(r['avg_emp'])} | {f_pct(r['emp_yoy_pct'])} | "
+        lines.append(f"| {r['industry']} | {r['counties']} of 5 | {f_int(r['avg_emp'])} | {f_pct(r['emp_yoy_pct'])} | "
                      f"${f_int(r['avg_wkly_wage'])} | {f_pct(r['wage_yoy_pct'])} |")
     lines += ["", "## By county (crop production)", "", "| County | Avg jobs | Avg weekly wage | Wage vs LY |",
               "|---|---:|---:|---:|"]
